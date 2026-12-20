@@ -1,0 +1,64 @@
+name: Advanced Voice Browser Preview
+on:
+  push:
+    branches: [develop/browser-voice-clone]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: actions/checkout@v4
+        with:
+          repository: 0xShug0/audio.cpp
+          ref: d6a633d1fdc0c5f88f9df385750b305dadf95528
+          path: upstream-audiocpp
+          submodules: recursive
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '6.0.13'
+      - name: Compile OmniVoice browser WebGPU WASM64
+        working-directory: upstream-audiocpp
+        shell: bash
+        run: |
+          emcmake cmake -S . -B build/browser64 \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=omnivoice \
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
+            -DENGINE_ENABLE_WEBGPU=ON -DGGML_WEBGPU_JSPI=ON \
+            -DENGINE_ENABLE_CUDA=OFF -DENGINE_ENABLE_HIP=OFF \
+            -DENGINE_ENABLE_VULKAN=OFF -DENGINE_ENABLE_METAL=OFF \
+            -DENGINE_ENABLE_OPENMP=OFF -DGGML_OPENMP=OFF \
+            -DENGINE_ENABLE_NATIVE_CPU=OFF -DENGINE_ENABLE_LLAMAFILE=OFF \
+            -DAUDIOCPP_BUILD_NATIVE_MODEL_MANAGER=OFF \
+            -DAUDIOCPP_BUILD_SERVER_FRONTENDS=OFF -DAUDIOCPP_BUILD_C_API=OFF \
+            -DENGINE_BUILD_TESTS=OFF \
+            '-DCMAKE_CXX_FLAGS_DEBUG=-O3 -g0' '-DCMAKE_C_FLAGS_DEBUG=-O3 -g0' \
+            '-DCMAKE_EXE_LINKER_FLAGS=-pthread -sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency' \
+            '-DCMAKE_CXX_FLAGS=-fwasm-exceptions -msimd128 -pthread -sMEMORY64=1' \
+            '-DCMAKE_C_FLAGS=-msimd128 -pthread -sMEMORY64=1'
+          cmake --build build/browser64 --target audiocpp_cli -j 2
+      - name: Package the advanced browser runtime
+        run: |
+          mkdir -p public/advanced/runtime
+          cp upstream-audiocpp/build/browser64/bin/audiocpp_cli* public/advanced/runtime/
+          cp public/advanced/voice-worker.js public/advanced/runtime/
+          cp upstream-audiocpp/LICENSE public/advanced/runtime/LICENSE-audio.cpp
+          test -s public/advanced/runtime/audiocpp_cli.js
+          test -s public/advanced/runtime/audiocpp_cli.wasm
+          npm run build
+          test -s dist/advanced/runtime/audiocpp_cli.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: badran-advanced-browser-preview
+          path: dist
+          retention-days: 7
