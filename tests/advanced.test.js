@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {MODEL,validate,argsFor,encodeWav} from '../public/advanced/logic.mjs';
+const input={text:'ازيكم يا جماعة',mode:'clone',transcript:'أنا بتكلم مصري',consent:true,hasReference:true,speed:'1'};
+test('actual clone requires reference and permission',()=>{assert.throws(()=>validate({...input,consent:false}));assert.throws(()=>validate({...input,hasReference:false}));assert.throws(()=>validate({...input,transcript:''}));assert.equal(validate(input),input.text)});
+test('CLI uses genuine voice reference not pitch simulation',()=>{const a=argsFor(input);assert.deepEqual(a.slice(a.indexOf('--voice-ref'),a.indexOf('--voice-ref')+4),['--voice-ref','/ref.wav','--reference-text',input.transcript]);assert.equal(a[a.indexOf('--language')+1],'arz');assert.ok(!argsFor({...input,mode:'auto'}).includes('--voice-ref'))});
+test('24k mono PCM WAV header',()=>{const b=encodeWav(new Float32Array([0,1,-1]),24000);const d=new DataView(b);assert.equal(b.byteLength,50);assert.equal(d.getUint32(24,true),24000);assert.equal(d.getUint32(40,true),6);assert.equal(d.getInt16(48,true),-32768)});
+test('model pinned to immutable revision and size',()=>{assert.match(MODEL.url,/resolve\/[a-f0-9]{40}\//);assert.equal(MODEL.size,1350264224)});
